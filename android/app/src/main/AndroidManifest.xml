@@ -1,30 +1,87 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    package="com.antigravity.kz_sonic_pro">
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Permisos de Audio y Hardware -->
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         AUDIO Y HARDWARE
+    ═══════════════════════════════════════════════════════════════════════════ -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
-    <uses-permission android:name="android.permission.RECORD_AUDIO"/> <!-- Necesario para el espectro en algunos dispositivos -->
-    
-    <!-- Permisos de Servicio y Persistencia -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         FOREGROUND SERVICE — Todos los tipos posibles
+         Sin estos, el OS puede matar el servicio en Android 10+
+    ═══════════════════════════════════════════════════════════════════════════ -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"
+        tools:ignore="ProtectedPermissions"/>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         PERSISTENCIA Y WAKE LOCK
+    ═══════════════════════════════════════════════════════════════════════════ -->
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+
+    <!-- Exclusión de optimización de batería — LA MÁS IMPORTANTE en Infinix/MIUI/Samsung
+         Sin este permiso, el OS puede ignorar el WakeLock y matar el proceso en doze.
+         Permite lanzar ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS sin SecExc. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
-    
-    <!-- Permisos de Notificaciones y Medios -->
+
+    <!-- Alarmas Exactas (Android 12+ API 31) — setExactAndAllowWhileIdle funcione en doze -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        tools:ignore="ProtectedPermissions"/>
+    <!-- USE_EXACT_ALARM (Android 13+ API 33) — Sin diálogo de permiso al usuario -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         NOTIFICACIONES Y MEDIA
+    ═══════════════════════════════════════════════════════════════════════════ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
-        tools:ignore="ProtectedPermissions" />
+        tools:ignore="ProtectedPermissions"/>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         PERMISOS DE RED (necesarios para WorkManager en algunos OEMs)
+    ═══════════════════════════════════════════════════════════════════════════ -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         PERMISOS ESPECÍFICOS DE OEM — Transsion/Infinix/MIUI/Samsung
+         Estos permisos propietarios permiten que la app sobreviva en ROMs agresivos
+    ═══════════════════════════════════════════════════════════════════════════ -->
+    <!-- Autostart Transsion (Infinix, Tecno, itel) -->
+    <uses-permission android:name="com.transsion.permissionmanager.permission.BACKGROUND_START_ACTIVITY"
+        tools:ignore="ProtectedPermissions"/>
+    <!-- Autostart Xiaomi/MIUI -->
+    <uses-permission android:name="miui.permission.BACKGROUND_START_ACTIVITY"
+        tools:ignore="ProtectedPermissions"/>
+    <!-- Proteger proceso en MIUI (no matar en segundo plano) -->
+    <uses-permission android:name="miui.permission.USE_INTERNAL_GENERAL_API"
+        tools:ignore="ProtectedPermissions"/>
+    <!-- Autostart Huawei -->
+    <uses-permission android:name="com.huawei.permission.external_app_settings.USE_COMPONENT"
+        tools:ignore="ProtectedPermissions"/>
+    <!-- Autostart Vivo -->
+    <uses-permission android:name="com.vivo.permission.BACKGROUND_START_ACTIVITY"
+        tools:ignore="ProtectedPermissions"/>
+    <!-- Autostart OPPO/Realme -->
+    <uses-permission android:name="oppo.permission.OPPO_COMPONENT_SAFE"
+        tools:ignore="ProtectedPermissions"/>
 
     <application
         android:label="KZ Sonic Pro"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:theme="@style/LaunchTheme">
-        
+        android:theme="@style/LaunchTheme"
+        android:allowBackup="true"
+        android:largeHeap="true"
+        android:hardwareAccelerated="true"
+        android:usesCleartextTraffic="true">
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -32,7 +89,8 @@
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize"
+            android:showOnLockScreen="false">
             <meta-data
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
@@ -43,41 +101,83 @@
             </intent-filter>
         </activity>
 
-        <!-- Servicio Maestro de Audio (Background Persistence) -->
+        <!-- ══════════════════════════════════════════════════════════════════
+             SERVICIO MAESTRO DE AUDIO
+             Atributos críticos para sobrevivir en OEMs agresivos:
+             - stopWithTask="false"     → No parar cuando se cierre la app
+             - foregroundServiceType    → Todos los tipos para máxima prioridad
+             - directBootAware          → Sobrevive antes de desbloquear pantalla
+        ════════════════════════════════════════════════════════════════════ -->
         <service
             android:name=".AudioService"
             android:foregroundServiceType="mediaPlayback"
-            android:exported="false" />
+            android:stopWithTask="false"
+            android:exported="false"
+            android:directBootAware="true"
+            android:persistent="false">
+            <!-- Descripción del uso especial (requerida por Google Play para specialUse) -->
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="audio_equalizer"/>
+        </service>
 
-        <!-- Receptor de Auto-Inicio -->
+        <!-- ══════════════════════════════════════════════════════════════════
+             RECEPTOR DE BOOT — Inicia el servicio al encender/reiniciar
+             Incluye QUICKBOOT (Huawei) y MY_PACKAGE_REPLACED (tras actualización)
+        ════════════════════════════════════════════════════════════════════ -->
         <receiver
             android:name=".BootReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="true"
+            android:directBootAware="true">
+            <intent-filter android:priority="1000">
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+                <action android:name="android.intent.action.REBOOT"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
             <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.PACKAGE_REPLACED"/>
+                <data android:scheme="package"/>
             </intent-filter>
         </receiver>
 
+        <!-- Notification Listener -->
         <service android:name=".NotificationListener"
             android:label="KZ Sonic Pro Monitor"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
+                <action android:name="android.service.notification.NotificationListenerService"/>
             </intent-filter>
         </service>
 
-        <!-- Servicio de Fondo de Flutter (Ecualización Persistente) -->
+        <!-- Quick Settings Tile -->
         <service
-            android:name="id.flutter.flutter_background_service.BackgroundService"
-            android:foregroundServiceType="mediaPlayback|specialUse"
-            android:exported="true"
-            tools:replace="android:exported" />
+            android:name=".AudioTileService"
+            android:label="KZ Sonic Pro"
+            android:icon="@mipmap/ic_launcher"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
+
+        <!-- WorkManager Provider — necesario para WorkManager watchdog -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"/>
+        </provider>
 
         <meta-data
             android:name="flutterEmbedding"
-            android:value="2" />
+            android:value="2"/>
     </application>
 </manifest>

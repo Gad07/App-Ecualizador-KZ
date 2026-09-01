@@ -47,4 +47,8 @@ flutter {
 dependencies {
     implementation("androidx.media:media:1.7.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
+    // WorkManager: watchdog de resurrección de segundo nivel
+    // Si el OS mata el AudioService, WorkManager lo resucita desde fuera del proceso
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
+    implementation("androidx.core:core-ktx:1.12.0")
 }
